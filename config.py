@@ -4,3 +4,107 @@ Holds the architecture hyperparameters shared by all three models, the variant
 switches (weight sharing, neuron gating), the training hyperparameters and the seed.
 Each run saves its config alongside its results so it can be reproduced exactly.
 """
+
+import json
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+VARIANTS = ("standard", "recurrent", "gated")
+
+
+@dataclass
+class ExperimentConfig:
+    """Settings that define an experiment. Must match across runs except `variant` and `seed`."""
+
+    # Data
+    dataset: str = "cifar10"
+    num_classes: int = 10
+    image_size: int = 32
+    in_channels: int = 3
+    mean: tuple[float, ...] = (0.4914, 0.4822, 0.4465)
+    std: tuple[float, ...] = (0.2470, 0.2435, 0.2616)
+    crop_padding: int = 4
+    val_size: int = 5000
+    split_seed: int = 0
+
+    # Architecture
+    patch_size: int = 4
+    embed_dim: int = 128
+    num_heads: int = 4
+    mlp_dim: int = 512
+    depth: int = 6
+    variant: str = "standard"
+
+    # Training
+    epochs: int = 100
+    batch_size: int = 256
+    lr: float = 1e-3
+    weight_decay: float = 0.05
+    betas: tuple[float, float] = (0.9, 0.999)
+    warmup_epochs: int = 5
+    label_smoothing: float = 0.1
+    grad_clip: float = 1.0
+    seed: int = 42
+
+    def __post_init__(self):
+        # JSON round-trips tuples as lists.
+        self.mean, self.std, self.betas = tuple(self.mean), tuple(self.std), tuple(self.betas)
+
+        if self.variant not in VARIANTS:
+            raise ValueError(f"variant must be one of {VARIANTS}, got {self.variant!r}")
+        if self.embed_dim % self.num_heads:
+            raise ValueError("embed_dim must be divisible by num_heads")
+        if self.image_size % self.patch_size:
+            raise ValueError("image_size must be divisible by patch_size")
+        if self.val_size % self.num_classes:
+            raise ValueError("val_size must be divisible by num_classes for a stratified split")
+        if not 0 <= self.warmup_epochs < self.epochs:
+            raise ValueError("warmup_epochs must be in [0, epochs)")
+
+    @property
+    def num_patches(self) -> int:
+        return (self.image_size // self.patch_size) ** 2
+
+    @property
+    def seq_len(self) -> int:
+        return self.num_patches + 1
+
+    @property
+    def head_dim(self) -> int:
+        return self.embed_dim // self.num_heads
+
+    @property
+    def share_weights(self) -> bool:
+        return self.variant in ("recurrent", "gated")
+
+    @property
+    def use_gates(self) -> bool:
+        return self.variant == "gated"
+
+    @property
+    def run_name(self) -> str:
+        return f"{self.dataset}_{self.variant}_seed{self.seed}"
+
+
+@dataclass
+class RuntimeConfig:
+    """Machine-specific settings. Can differ between machines without affecting results."""
+
+    data_dir: str = "data"
+    checkpoint_dir: str = "checkpoints"
+    results_dir: str = "results"
+    num_workers: int = 4
+    pin_memory: bool = True
+    persistent_workers: bool = True
+    prefetch_factor: int = 2
+
+
+def save_config(path, exp: ExperimentConfig, runtime: RuntimeConfig) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"experiment": asdict(exp), "runtime": asdict(runtime)}, indent=2))
+
+
+def load_config(path) -> tuple[ExperimentConfig, RuntimeConfig]:
+    d = json.loads(Path(path).read_text())
+    return ExperimentConfig(**d["experiment"]), RuntimeConfig(**d["runtime"])
