@@ -39,7 +39,7 @@ import torch.nn.functional as F
 from torch.utils.flop_counter import FlopCounterMode
 from torchvision.transforms.v2 import functional as TF
 
-from config import ExperimentConfig, RuntimeConfig
+from config import VARIANTS, ExperimentConfig, RuntimeConfig
 from data import DATASETS, load_or_create_val_indices
 from models import VisionTransformer, count_parameters
 from train import PER_ITERATION_PARAMS, pick_device
@@ -424,7 +424,8 @@ def recovery(runs: pd.DataFrame) -> pd.DataFrame:
     if not {"standard", "recurrent"} <= set(acc.columns):
         return pd.DataFrame()
     rows = []
-    for group in acc.columns.drop(["standard", "recurrent"]):
+    # Tagged runs, such as those without clipping, are a different setup from the gap itself.
+    for group in (g for g in acc.columns if g in VARIANTS and g not in ("standard", "recurrent")):
         both = acc[[group, "standard", "recurrent"]].dropna()
         gap, gain = both["standard"] - both["recurrent"], both[group] - both["recurrent"]
         rows.append({
