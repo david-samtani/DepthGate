@@ -10,3 +10,4 @@ logs/
 checkpoints/*
 !checkpoints/.gitkeep
 results/*_smoke/
+results/eval/*_last/
