@@ -1,15 +1,16 @@
 """Experiment configuration.
 
-Holds the architecture hyperparameters shared by all three models, the variant
-switches (weight sharing, neuron gating), the training hyperparameters and the seed.
-Each run saves its config alongside its results so it can be reproduced exactly.
+Holds the architecture hyperparameters shared by all four models, the variant
+switches (weight sharing, depth embedding, neuron gating), the training
+hyperparameters and the seed. Each run saves its config alongside its results so it
+can be reproduced exactly.
 """
 
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-VARIANTS = ("standard", "recurrent", "gated")
+VARIANTS = ("standard", "recurrent", "depth_embed", "gated")
 
 
 @dataclass
@@ -75,7 +76,11 @@ class ExperimentConfig:
 
     @property
     def share_weights(self) -> bool:
-        return self.variant in ("recurrent", "gated")
+        return self.variant != "standard"
+
+    @property
+    def use_depth_embed(self) -> bool:
+        return self.variant == "depth_embed"
 
     @property
     def use_gates(self) -> bool:

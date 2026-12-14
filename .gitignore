@@ -8,3 +8,4 @@ data/
 
 checkpoints/*
 !checkpoints/.gitkeep
+results/*_smoke/
