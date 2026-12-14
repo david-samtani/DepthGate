@@ -376,6 +376,18 @@ def mcnemar_p(only_a: int, only_b: int) -> float:
     return min(1.0, 2 * tail)
 
 
+def sign_flip_p(seed_diffs: np.ndarray) -> float:
+    """Exact two-sided sign-flip permutation test across seeds.
+
+    If neither model is better, each seed's difference is equally likely to have
+    either sign, so the observed mean is compared with all 2^n sign assignments.
+    The smallest attainable p is 2 / 2^n: 0.25 for 3 seeds, 0.016 for 7.
+    """
+    signs = np.array(list(itertools.product((1.0, -1.0), repeat=len(seed_diffs))))
+    flipped = np.abs((signs * seed_diffs).mean(1))
+    return float((flipped >= abs(seed_diffs.mean()) - 1e-12).mean())
+
+
 def bootstrap_ci(per_image: np.ndarray, seed: int = 0) -> tuple[float, float]:
     """95% interval for the mean over images, resampling images with the models held fixed."""
     rng = np.random.default_rng(seed)
@@ -387,7 +399,8 @@ def bootstrap_ci(per_image: np.ndarray, seed: int = 0) -> tuple[float, float]:
 
 def paired_comparisons(runs: pd.DataFrame, correct: dict[str, np.ndarray]) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Per seed: accuracy difference and McNemar's test. Over seeds: mean difference,
-    its spread across seeds, how many seeds agree, and an image-bootstrap interval."""
+    its spread across seeds, how many seeds agree, an image-bootstrap interval (test-image
+    noise only) and a sign-flip permutation test (seed-to-seed variation)."""
     run_of = {(r.group, r.seed): r.run_name for r in runs.itertuples()}
     per_seed, overall = [], []
     for a, b in PAIRS:
@@ -410,6 +423,7 @@ def paired_comparisons(runs: pd.DataFrame, correct: dict[str, np.ndarray]) -> tu
             "a": a, "b": b, "n_seeds": len(seeds), "diff_mean": seed_diffs.mean(),
             "diff_seed_std": seed_diffs.std(ddof=1) if len(seeds) > 1 else float("nan"),
             "seeds_a_better": int((seed_diffs > 0).sum()), "ci_low": lo, "ci_high": hi,
+            "seed_sign_flip_p": sign_flip_p(seed_diffs),
         })
     return pd.DataFrame(per_seed), pd.DataFrame(overall)
 
