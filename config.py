@@ -1,7 +1,7 @@
 """Experiment configuration.
 
-Holds the architecture hyperparameters shared by all four models, the variant
-switches (weight sharing, depth embedding, neuron gating), the training
+Holds the architecture hyperparameters shared by all models, the variant switches
+(weight sharing, depth embedding, neuron gating and its controls), the training
 hyperparameters and the seed. Each run saves its config alongside its results so it
 can be reproduced exactly.
 """
@@ -10,7 +10,7 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-VARIANTS = ("standard", "recurrent", "depth_embed", "gated")
+VARIANTS = ("standard", "recurrent", "depth_embed", "gated", "gated_shared", "hidden_bias")
 
 
 @dataclass
@@ -84,7 +84,16 @@ class ExperimentConfig:
 
     @property
     def use_gates(self) -> bool:
-        return self.variant == "gated"
+        return self.variant in ("gated", "gated_shared")
+
+    @property
+    def num_gate_vectors(self) -> int:
+        """One gate vector per iteration, or a single vector reused at every iteration."""
+        return self.depth if self.variant == "gated" else 1
+
+    @property
+    def use_hidden_bias(self) -> bool:
+        return self.variant == "hidden_bias"
 
     @property
     def run_name(self) -> str:

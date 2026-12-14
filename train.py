@@ -29,7 +29,7 @@ from config import VARIANTS, ExperimentConfig, RuntimeConfig, save_config
 from data import get_train_val_loaders
 from models import VisionTransformer, count_parameters
 
-PER_ITERATION_PARAMS = ("depth_embed", "gate_logits")
+PER_ITERATION_PARAMS = ("depth_embed", "gate_logits", "hidden_bias")
 
 
 def parse_args() -> argparse.Namespace:
