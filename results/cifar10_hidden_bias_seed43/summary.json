@@ -1,0 +1,16 @@
+{
+  "run_name": "cifar10_hidden_bias_seed43",
+  "variant": "hidden_bias",
+  "seed": 43,
+  "params": 217610,
+  "epochs": 300,
+  "final_val_acc": 0.7906,
+  "final_val_nll": 0.8310275085449219,
+  "best_val_acc": 0.7954,
+  "best_val_epoch": 246,
+  "mean_clip_frac": 0.9165909090909091,
+  "mean_clip_scale": 0.5236282513719617,
+  "train_time_min": 69.39782506227493,
+  "device": "NVIDIA L4",
+  "torch": "2.15.0+cu132"
+}

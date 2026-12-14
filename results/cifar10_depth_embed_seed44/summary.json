@@ -1,0 +1,16 @@
+{
+  "run_name": "cifar10_depth_embed_seed44",
+  "variant": "depth_embed",
+  "seed": 44,
+  "params": 215306,
+  "epochs": 300,
+  "final_val_acc": 0.7852,
+  "final_val_nll": 0.8361611572265625,
+  "best_val_acc": 0.7912,
+  "best_val_epoch": 86,
+  "mean_clip_frac": 0.9453409090909092,
+  "mean_clip_scale": 0.5042698414036721,
+  "train_time_min": 112.22811098496119,
+  "device": "NVIDIA L4",
+  "torch": "2.15.0+cu132"
+}

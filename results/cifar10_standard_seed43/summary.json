@@ -1,0 +1,16 @@
+{
+  "run_name": "cifar10_standard_seed43",
+  "variant": "standard",
+  "seed": 43,
+  "params": 1205898,
+  "epochs": 300,
+  "final_val_acc": 0.8172,
+  "final_val_nll": 0.7378188507080078,
+  "best_val_acc": 0.821,
+  "best_val_epoch": 269,
+  "mean_clip_frac": 0.5675378787878788,
+  "mean_clip_scale": 0.8270626916307392,
+  "train_time_min": 112.08692568540573,
+  "device": "NVIDIA L4",
+  "torch": "2.15.0+cu132"
+}
