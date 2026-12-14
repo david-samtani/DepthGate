@@ -37,7 +37,7 @@ class ExperimentConfig:
     variant: str = "standard"
 
     # Training
-    epochs: int = 100
+    epochs: int = 300
     batch_size: int = 256
     lr: float = 1e-3
     weight_decay: float = 0.05
