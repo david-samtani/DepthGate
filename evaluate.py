@@ -60,6 +60,10 @@ PAIRS = (
     ("gated", "depth_embed"),
     ("gated", "gated_shared"),
     ("gated", "hidden_bias"),
+    # Does gradient clipping change the gap? Same seed, so same init and data order.
+    ("recurrent_clip_inf", "standard_clip_inf"),
+    ("standard_clip_inf", "standard"),
+    ("recurrent_clip_inf", "recurrent"),
 )
 
 # All runs must agree on these, since every run is scored on the same images.
