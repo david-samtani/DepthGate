@@ -1,0 +1,16 @@
+{
+  "run_name": "cifar10_recurrent_seed45",
+  "variant": "recurrent",
+  "seed": 45,
+  "params": 214538,
+  "epochs": 300,
+  "final_val_acc": 0.781,
+  "final_val_nll": 0.8468934448242188,
+  "best_val_acc": 0.7924,
+  "best_val_epoch": 120,
+  "mean_clip_frac": 0.9484090909090909,
+  "mean_clip_scale": 0.5009191290898756,
+  "train_time_min": 112.38800411621729,
+  "device": "NVIDIA L4",
+  "torch": "2.15.0+cu132"
+}

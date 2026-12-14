@@ -1,0 +1,16 @@
+{
+  "run_name": "cifar10_gated_shared_seed47",
+  "variant": "gated_shared",
+  "seed": 47,
+  "params": 215050,
+  "epochs": 300,
+  "final_val_acc": 0.7858,
+  "final_val_nll": 0.8486474243164063,
+  "best_val_acc": 0.7904,
+  "best_val_epoch": 160,
+  "mean_clip_frac": 0.9419507575757575,
+  "mean_clip_scale": 0.5060421504396381,
+  "train_time_min": 111.17327330907186,
+  "device": "NVIDIA L4",
+  "torch": "2.15.0+cu132"
+}
