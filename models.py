@@ -7,13 +7,18 @@ per-iteration depth embeddings (depth_embed), and one reused block with
 per-iteration neuron gates (gated). Two controls for gating: one gate vector shared
 by all iterations (gated_shared), and per-iteration additive pre-activation biases
 on the same hidden neurons (hidden_bias).
+
+Input-dependent gating: a small network inside the MLP computes each token's gates
+from the MLP input. In the reused block it is shared by all iterations
+(gated_dynamic); with independent blocks every layer has its own (standard_dynamic).
+recurrent_wider is the parameter-matched control, with a wider MLP instead.
 """
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from config import ExperimentConfig
+from config import DYNAMIC_GATE_RANK, ExperimentConfig
 
 INIT_STD = 0.02
 
@@ -54,10 +59,17 @@ class Attention(nn.Module):
 
 
 class MLP(nn.Module):
-    def __init__(self, embed_dim: int, hidden_dim: int):
+    def __init__(self, embed_dim: int, hidden_dim: int, gate_rank: int = 0):
         super().__init__()
         self.fc1 = nn.Linear(embed_dim, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, embed_dim)
+        self.gate_down = self.gate_up = None
+        if gate_rank:
+            # nn.Linear draws its default init from the global RNG. Forking keeps every
+            # other weight identical to the same seed's model without gates.
+            with torch.random.fork_rng(devices=[]):
+                self.gate_down = nn.Linear(embed_dim, gate_rank)
+                self.gate_up = nn.Linear(gate_rank, hidden_dim)
 
     def forward(
         self, x: torch.Tensor, gate: torch.Tensor | None = None, bias: torch.Tensor | None = None
@@ -68,6 +80,8 @@ class MLP(nn.Module):
             # a D-dimensional output shift instead of a per-neuron modulation.
             h = h + bias         # bias: (hidden,), broadcast over batch and tokens
         h = F.gelu(h)
+        if self.gate_up is not None:
+            h = h * (2 * torch.sigmoid(self.gate_up(self.gate_down(x))))  # (B, N, hidden), per token
         if gate is not None:
             h = h * gate         # gate: (hidden,), broadcast over batch and tokens
         return self.fc2(h)
@@ -76,12 +90,12 @@ class MLP(nn.Module):
 class TransformerBlock(nn.Module):
     """Pre-LayerNorm block: x + Attention(LN(x)), then + MLP(LN(.))."""
 
-    def __init__(self, embed_dim: int, num_heads: int, mlp_dim: int):
+    def __init__(self, embed_dim: int, num_heads: int, mlp_dim: int, gate_rank: int = 0):
         super().__init__()
         self.norm1 = nn.LayerNorm(embed_dim)
         self.attn = Attention(embed_dim, num_heads)
         self.norm2 = nn.LayerNorm(embed_dim)
-        self.mlp = MLP(embed_dim, mlp_dim)
+        self.mlp = MLP(embed_dim, mlp_dim, gate_rank)
 
     def forward(
         self, x: torch.Tensor, gate: torch.Tensor | None = None, bias: torch.Tensor | None = None
@@ -102,7 +116,10 @@ class VisionTransformer(nn.Module):
         self.pos_embed = nn.Parameter(torch.zeros(1, cfg.seq_len, D))
 
         n_blocks = 1 if cfg.share_weights else cfg.depth
-        self.blocks = nn.ModuleList(TransformerBlock(D, cfg.num_heads, cfg.mlp_dim) for _ in range(n_blocks))
+        gate_rank = DYNAMIC_GATE_RANK if cfg.use_dynamic_gates else 0
+        self.blocks = nn.ModuleList(
+            TransformerBlock(D, cfg.num_heads, cfg.mlp_hidden_dim, gate_rank) for _ in range(n_blocks)
+        )
 
         # Per-iteration parameters live here, outside the shared block, so they are
         # not shared. Zero init makes every variant start identical to `recurrent`.
@@ -114,15 +131,26 @@ class VisionTransformer(nn.Module):
 
         self.norm = nn.LayerNorm(D)
         self.head = nn.Linear(D, cfg.num_classes)
-        self._init_weights()
+        self._init_weights(cfg.seed)
 
-    def _init_weights(self) -> None:
+    def _init_weights(self, seed: int) -> None:
+        mlps = [b.mlp for b in self.blocks if b.mlp.gate_up is not None]
+        gate_layers = {layer for mlp in mlps for layer in (mlp.gate_down, mlp.gate_up)}
         trunc_normal_(self.cls_token)
         trunc_normal_(self.pos_embed)
         for m in self.modules():
-            if isinstance(m, (nn.Linear, nn.Conv2d)):
+            if isinstance(m, (nn.Linear, nn.Conv2d)) and m not in gate_layers:
                 trunc_normal_(m.weight)
                 nn.init.zeros_(m.bias)
+        # A separate RNG stream, so the draws above match the model without gates. The
+        # zero up-projection makes every gate exactly 1 at init, like the static gates.
+        with torch.random.fork_rng(devices=[]):
+            torch.manual_seed(seed)
+            for mlp in mlps:
+                trunc_normal_(mlp.gate_down.weight)
+                nn.init.zeros_(mlp.gate_down.bias)
+                nn.init.zeros_(mlp.gate_up.weight)
+                nn.init.zeros_(mlp.gate_up.bias)
 
     def gates(self) -> torch.Tensor | None:
         """Effective gate values g_t = 2 * sigmoid(a_t), shape (depth, mlp_dim), range (0, 2).

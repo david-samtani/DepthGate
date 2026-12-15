@@ -8,6 +8,9 @@ for report.ipynb to plot:
 - accuracy on constructed corruptions of the split: Gaussian noise, blur and occlusion
 - the per-iteration ablation: gates, depth embeddings or hidden biases removed,
   averaged over iterations, or reassigned to other iterations
+- for input-dependent gates: how their variation splits across iterations, token
+  positions and images, and accuracy when they are replaced by averages computed on
+  the training images
 - gate statistics and forward FLOPs per image
 - across runs: per-variant means over seeds, paired per-seed comparisons (McNemar's
   test, image-bootstrap confidence intervals) and accuracy recovery
@@ -64,6 +67,15 @@ PAIRS = (
     ("recurrent_clip_inf", "standard_clip_inf"),
     ("standard_clip_inf", "standard"),
     ("recurrent_clip_inf", "recurrent"),
+    # Input-dependent gating. gated_dynamic contains gated_shared as the case where the
+    # gates ignore the input, so that pair isolates the input dependence.
+    ("gated_dynamic", "recurrent"),
+    ("gated_dynamic", "gated_shared"),
+    ("gated_dynamic", "gated"),
+    ("gated_dynamic", "depth_embed"),
+    ("gated_dynamic", "recurrent_wider"),
+    ("recurrent_wider", "recurrent"),
+    ("standard_dynamic", "standard"),
 )
 
 # All runs must agree on these, since every run is scored on the same images.
@@ -289,6 +301,110 @@ def gate_stats(model: VisionTransformer, cfg: ExperimentConfig) -> dict:
     return stats
 
 
+# ----------------------------------------------------------------------------- input-dependent gates
+
+
+@contextlib.contextmanager
+def dynamic_gate_hook(model: VisionTransformer, fn):
+    """Calls fn(t, logits) on the gate logits of iteration t, shape (B, N, hidden), during
+    every forward pass. A tensor returned by fn replaces the logits."""
+    t = 0
+
+    def reset(module, args):
+        nonlocal t
+        t = 0
+
+    def hook(module, args, logits):
+        nonlocal t
+        out = fn(t, logits)
+        t += 1
+        return out
+
+    # Blocks run in order, and a reused block's gate network runs once per iteration.
+    handles = [model.register_forward_pre_hook(reset)]
+    handles += [b.mlp.gate_up.register_forward_hook(hook) for b in model.blocks]
+    try:
+        yield
+    finally:
+        for h in handles:
+            h.remove()
+
+
+def dynamic_gate_moments(model: VisionTransformer, data: ImageSet, cfg: ExperimentConfig, batch_size: int) -> dict:
+    """Means over images of the gates, log-gates and squared log-gates, each (depth, tokens, hidden)."""
+    shape = (cfg.depth, cfg.seq_len, cfg.mlp_hidden_dim)
+    sums = {k: torch.zeros(shape, dtype=torch.float64) for k in ("gate", "log_gate", "log_gate_sq")}
+
+    def collect(t, logits):
+        log_g = math.log(2) + F.logsigmoid(logits.float())  # log(2 sigmoid(z)), stable for very negative z
+        sums["gate"][t] += log_g.exp().sum(0).cpu().double()
+        sums["log_gate"][t] += log_g.sum(0).cpu().double()
+        sums["log_gate_sq"][t] += log_g.square().sum(0).cpu().double()
+
+    with dynamic_gate_hook(model, collect):
+        predict(model, data, cfg, batch_size)
+    return {k: v / len(data.labels) for k, v in sums.items()}
+
+
+def dynamic_gate_stats(moments: dict) -> dict:
+    """Splits each neuron's log-gate variance over (iteration, token, image) into the part
+    explained by the iteration, by the token position within an iteration, and the rest,
+    which can only come from the image content. The three parts sum to the total.
+
+    Log-gates, because a neuron's gate level trades off against its fc2 column and only
+    relative changes are identifiable; the variance ignores that constant level.
+    """
+    mean, mean_sq = moments["log_gate"], moments["log_gate_sq"]  # (T, N, H)
+    per_iteration = mean.mean(1, keepdim=True)                   # (T, 1, H)
+    overall = per_iteration.mean(0, keepdim=True)                # (1, 1, H)
+    parts = {
+        "iteration": (per_iteration - overall).square().mean((0, 1)),
+        "position": (mean - per_iteration).square().mean((0, 1)),
+        "input": (mean_sq - mean.square()).clamp(min=0).mean((0, 1)),
+    }
+    total = sum(parts.values())                                   # (H,)
+    gate = moments["gate"]
+    return {
+        "log_gate_std": total.mean().sqrt().item(),
+        # Shares of the summed variance over neurons, and the median neuron's shares.
+        "variance_share": {k: (v.sum() / total.sum()).item() for k, v in parts.items()},
+        "variance_share_median_neuron": {k: (v / total).median().item() for k, v in parts.items()},
+        "mean_gate_per_iteration": gate.mean((1, 2)).tolist(),
+        "mean_gate_cls_vs_patches": [gate[:, 0].mean().item(), gate[:, 1:].mean().item()],
+        "frac_mean_gate_below_0.5": (gate < 0.5).double().mean().item(),
+        "frac_mean_gate_above_1.5": (gate > 1.5).double().mean().item(),
+    }
+
+
+def ablate_dynamic_gates(
+    model: VisionTransformer, data: ImageSet, cfg: ExperimentConfig, batch_size: int, train_gate: torch.Tensor
+) -> list[dict]:
+    """Accuracy with the input-dependent gates replaced by fixed values: all ones, and
+    their training-image means taken over everything (like gated_shared), per iteration
+    (like gated), and per iteration and token position. Each step keeps more structure;
+    only the remaining input-specific variation is lost at the last one."""
+    conditions = {
+        "identity": None,
+        "remove": torch.ones_like(train_gate),
+        "global_mean": train_gate.mean((0, 1), keepdim=True).expand_as(train_gate),
+        "depth_mean": train_gate.mean(1, keepdim=True).expand_as(train_gate),
+        "depth_position_mean": train_gate,
+    }
+    rows = []
+    for kind, gates in conditions.items():
+        hook = contextlib.nullcontext()
+        if gates is not None:
+            g = gates.float().clamp(1e-6, 2 - 1e-6)
+            logits = torch.log(g / (2 - g)).to(data.images.device)  # inverse of 2 sigmoid(z)
+            hook = dynamic_gate_hook(model, lambda t, out, logits=logits: logits[t].expand_as(out).to(out.dtype))
+        with hook:
+            s = score(predict(model, data, cfg, batch_size), data.labels)
+        rows.append({"param": "dynamic_gate", "kind": kind, "order": "", "displacement": float("nan"), **s})
+    for r in rows:
+        r["acc_drop"] = rows[0]["acc"] - r["acc"]
+    return rows
+
+
 # ----------------------------------------------------------------------------- one run
 
 
@@ -343,6 +459,12 @@ def evaluate_run(
         if getattr(model, name) is not None
         for r in ablate_per_iteration(model, name, sets["eval"], cfg, batch_size)
     ]
+    if cfg.use_dynamic_gates:
+        # Replacement values come from the training images, never from the split being scored.
+        train_gate = dynamic_gate_moments(model, sets["train"], cfg, batch_size)["gate"]
+        ablation += ablate_dynamic_gates(model, sets["eval"], cfg, batch_size, train_gate)
+        stats = dynamic_gate_stats(dynamic_gate_moments(model, sets["eval"], cfg, batch_size))
+        (run_dir / "dynamic_gates.json").write_text(json.dumps(stats, indent=2))
     if ablation:
         pd.DataFrame(ablation).to_csv(run_dir / "ablation.csv", index=False)
     if cfg.use_gates:
@@ -358,7 +480,7 @@ def evaluate_run(
     line = f"{run_name}: acc {result['acc']:.4f} | clean train {result['train_clean_acc']:.4f} "
     line += f"| corrupted mean {result['acc_corrupted_mean']:.4f}"
     for r in ablation:
-        if r["kind"] in ("remove", "depth_mean", "reversed"):
+        if r["kind"] in ("remove", "depth_mean", "reversed", "global_mean", "depth_position_mean"):
             line += f" | {r['param']} {r['kind']} {-r['acc_drop']:+.4f}"
     print(line + f" | {result['eval_time_s']:.0f}s", flush=True)
     return result
@@ -438,8 +560,10 @@ def recovery(runs: pd.DataFrame) -> pd.DataFrame:
     if not {"standard", "recurrent"} <= set(acc.columns):
         return pd.DataFrame()
     rows = []
-    # Tagged runs, such as those without clipping, are a different setup from the gap itself.
-    for group in (g for g in acc.columns if g in VARIANTS and g not in ("standard", "recurrent")):
+    # Only weight-shared variants: tagged runs, such as those without clipping, are a
+    # different setup from the gap itself, and standard_dynamic is not weight-shared.
+    shared = [g for g in acc.columns if g in VARIANTS and g != "recurrent" and ExperimentConfig(variant=g).share_weights]
+    for group in shared:
         both = acc[[group, "standard", "recurrent"]].dropna()
         gap, gain = both["standard"] - both["recurrent"], both[group] - both["recurrent"]
         rows.append({

@@ -1,16 +1,23 @@
 """Experiment configuration.
 
 Holds the architecture hyperparameters shared by all models, the variant switches
-(weight sharing, depth embedding, neuron gating and its controls), the training
-hyperparameters and the seed. Each run saves its config alongside its results so it
-can be reproduced exactly.
+(weight sharing, depth embedding, neuron gating and its controls, input-dependent
+gating and its controls), the training hyperparameters and the seed. Each run saves
+its config alongside its results so it can be reproduced exactly.
 """
 
 import json
+import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-VARIANTS = ("standard", "recurrent", "depth_embed", "gated", "gated_shared", "hidden_bias")
+VARIANTS = (
+    "standard", "recurrent", "depth_embed", "gated", "gated_shared", "hidden_bias",
+    "gated_dynamic", "standard_dynamic", "recurrent_wider",
+)
+
+# Bottleneck width of the input-dependent gate network: embed_dim -> rank -> mlp_dim.
+DYNAMIC_GATE_RANK = 4
 
 
 @dataclass
@@ -76,7 +83,22 @@ class ExperimentConfig:
 
     @property
     def share_weights(self) -> bool:
-        return self.variant != "standard"
+        return self.variant not in ("standard", "standard_dynamic")
+
+    @property
+    def mlp_hidden_dim(self) -> int:
+        """MLP width. recurrent_wider adds the fewest hidden neurons whose parameters
+        cover those of the dynamic gate network, as a parameter-matched control."""
+        if self.variant != "recurrent_wider":
+            return self.mlp_dim
+        gate_params = (self.embed_dim + 1) * DYNAMIC_GATE_RANK + (DYNAMIC_GATE_RANK + 1) * self.mlp_dim
+        params_per_neuron = 2 * self.embed_dim + 1  # a row of fc1 with its bias, and a column of fc2
+        return self.mlp_dim + math.ceil(gate_params / params_per_neuron)
+
+    @property
+    def use_dynamic_gates(self) -> bool:
+        """Gates computed from each token's MLP input, by a network inside the block."""
+        return self.variant in ("gated_dynamic", "standard_dynamic")
 
     @property
     def use_depth_embed(self) -> bool:
