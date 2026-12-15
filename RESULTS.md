@@ -1,17 +1,18 @@
 # DepthGate: results
 
-Working summary of every experiment so far, generated from the files in `results/` (repo state `d747e82`).
+Working summary of every experiment so far, generated from the files in `results/` (repo state `165996f`).
 This is not the final report; `report.ipynb` will be.
 
 **Question.** Can lightweight, depth-specific neuron gating recover the accuracy a recurrent (weight-shared)
 ViT loses relative to a standard ViT, without adding many parameters?
 
-**Short answer: static gating, no; input-dependent gating, promising but unconfirmed.** Sharing one block across 6
-iterations costs **3.4 points** of CIFAR-10 test accuracy. Static per-depth gating recovers
+**Short answer: static gating, no; input-dependent gating, yes, modestly.** Sharing one block across 6 iterations
+costs **3.4 points** of CIFAR-10 test accuracy. Static per-depth gating recovers
 **6%** of that gap (+0.22 pts, not significant), and no other static
-modulation does reliably better. Gates computed from each token's input recover **31%**
-(+1.04 pts, all 3 seeds), the best of any weight-shared model, but the gain over an input-independent
-gate narrowly misses the pre-registered threshold ([details](#input-dependent-gating-pre-registered-exploratory)).
+modulation does reliably better. Gates computed from each token's input recover about **26%**
+(+0.87 pts over recurrent, 7/7 seeds, p = 0.016) and beat an
+input-independent gate by +0.54 pts (6/7 seeds, p = 0.031)
+in a pre-registered 7-seed test ([details](#input-dependent-gating-pre-registered-exploratory)).
 
 ## Key findings
 
@@ -30,9 +31,12 @@ gate narrowly misses the pre-registered threshold ([details](#input-dependent-ga
 5. **The gates learn the same structure in every seed:** neighboring iterations get similar gates, distant ones opposite gates.
 6. **The shared gate (zero extra capacity) is not reliably better either.** Pre-registered 7-seed test:
    +0.33 pts, 3/7 seeds positive, sign-flip p = 0.25.
-7. **Input-dependent gating is the best weight-shared variant** (exploratory, 3 seeds): +1.04 pts over
-   recurrent, +0.50 over gated_shared, +1.53 over a parameter-matched wider MLP, each on 3/3 seeds.
-   It misses the pre-registered "supported" threshold (≥ 0.50 over gated_shared) by 0.003 pts.
+7. **Input-dependent gating is the best weight-shared variant.** Exploratory (3 seeds): +1.04 pts over
+   recurrent, +0.50 over gated_shared, +1.53 over a parameter-matched wider MLP, each on 3/3
+   seeds, narrowly missing the pre-registered ≥ 0.50 threshold over gated_shared. Confirmatory (7 seeds, pre-registered):
+   +0.54 over gated_shared (p = 0.031) and
+   +0.87 over recurrent (p = 0.016), both significant on test;
+   validation agrees in direction but not significance.
 8. **No evidence that gradient clipping causes the gap:** on test it is 3.48 pts with clipping and 3.36 pts
    without (seed 42). Validation was less clear (4.78 vs 3.38); one seed only.
 
@@ -297,6 +301,48 @@ does *not* beat gated_shared (-0.14 pts), and differences of this size
 have flipped between validation and test before. The other criteria are met: the gain over recurrent is larger in the
 weight-shared model than in the standard one on every seed (though dynamic gating also helps standard, by
 +0.63), and the trained model relies on input-specific gate variation.
+
+### Confirmatory test (pre-registered, 7 seeds)
+
+Because the exploratory result was borderline, a confirmatory test was committed (`165996f`) before any further
+training: gated_dynamic with 4 new seeds (45-48), code and recipe unchanged, compared with gated_shared and recurrent,
+which already had seeds 42-48. Rule: exact two-sided sign-flip test across all 7 seeds on test accuracy, alpha 0.05;
+all runs reported, no further seeds. The exploratory verdict above stays as it was.
+
+| Comparison | Test diff | Seeds better | 95% CI (test images) | Sign-flip p | Val diff | Val seeds better | Val sign-flip p |
+|---|---|---|---|---|---|---|---|
+| gated_dynamic − gated_shared | +0.54 | 6/7 | [+0.25, +0.83] | 0.031 | +0.33 | 5/7 | 0.266 |
+| gated_dynamic − recurrent | +0.87 | 7/7 | [+0.57, +1.16] | 0.016 | +0.61 | 6/7 | 0.062 |
+
+| Seed | − gated_shared, val | − gated_shared, test | − recurrent, val | − recurrent, test |
+|---|---|---|---|---|
+| 42 | -0.90 | +0.25 | +0.74 | +1.12 |
+| 43 | +0.18 | +0.29 | +1.24 | +1.41 |
+| 44 | +0.30 | +0.95 | -0.42 | +0.58 |
+| 45 | +1.26 | +0.64 | +1.48 | +0.54 |
+| 46 | +0.94 | +0.91 | +0.42 | +0.74 |
+| 47 | -0.04 | +0.82 | +0.38 | +0.79 |
+| 48 | +0.60 | -0.07 | +0.44 | +0.92 |
+
+![Confirmatory test](results/figures/dynamic_confirmatory.png)
+
+**Verdict: confirmed on test.** Input-dependent gating beats the input-independent shared gate by
++0.54 pts (6/7 seeds, p = 0.031) and plain recurrent by
++0.87 pts (7/7 seeds, p = 0.016, the smallest attainable with
+7 seeds). 7-seed test accuracy: recurrent 77.89 ± 0.29, gated_shared
+78.22 ± 0.69, gated_dynamic 78.76 ±
+0.42; that is about 26% of the 3.39-pt gap (seeds 42-44).
+
+What this does and does not establish:
+- The validation set agrees on the direction but not the significance: +0.33 pts over
+  gated_shared (p = 0.27) and +0.61 over recurrent
+  (p = 0.06). Validation has half as many images, so it is noisier; test was the pre-registered criterion.
+- The sign-flip test treats each seed as one observation and the test set as fixed; it says the gain is consistent across
+  training runs, not that it transfers to other datasets, sizes or recipes.
+- Dynamic gating also helps the standard model (+0.63 pts, 3 seeds),
+  so part of the gain is a better MLP in general. The 3-seed attribution check favored the weight-shared model on every
+  seed, but that comparison was not part of the confirmatory test.
+- The effect is modest: about a quarter of the weight-sharing gap, for 1.4% more parameters and 1.2% more compute.
 
 ### What the gates do
 

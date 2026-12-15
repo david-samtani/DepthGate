@@ -1,0 +1,16 @@
+{
+  "run_name": "cifar10_gated_dynamic_seed46",
+  "variant": "gated_dynamic",
+  "seed": 46,
+  "params": 217614,
+  "epochs": 300,
+  "final_val_acc": 0.7914,
+  "final_val_nll": 0.8315461242675781,
+  "best_val_acc": 0.7938,
+  "best_val_epoch": 256,
+  "mean_clip_frac": 0.9193560606060607,
+  "mean_clip_scale": 0.5192727169123563,
+  "train_time_min": 117.00958676338196,
+  "device": "NVIDIA L4",
+  "torch": "2.15.0+cu132"
+}
