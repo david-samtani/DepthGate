@@ -1,14 +1,17 @@
 # DepthGate: results
 
-Working summary of every experiment so far, generated from the files in `results/` (repo state `6308660`).
+Working summary of every experiment so far, generated from the files in `results/` (repo state `d747e82`).
 This is not the final report; `report.ipynb` will be.
 
 **Question.** Can lightweight, depth-specific neuron gating recover the accuracy a recurrent (weight-shared)
 ViT loses relative to a standard ViT, without adding many parameters?
 
-**Short answer: no.** Sharing one block across 6 iterations costs **3.4 points** of CIFAR-10 test accuracy.
-Per-depth gating recovers **6%** of that gap (+0.22 pts, not significant),
-and no other per-depth or shared modulation does reliably better.
+**Short answer: static gating, no; input-dependent gating, promising but unconfirmed.** Sharing one block across 6
+iterations costs **3.4 points** of CIFAR-10 test accuracy. Static per-depth gating recovers
+**6%** of that gap (+0.22 pts, not significant), and no other static
+modulation does reliably better. Gates computed from each token's input recover **31%**
+(+1.04 pts, all 3 seeds), the best of any weight-shared model, but the gain over an input-independent
+gate narrowly misses the pre-registered threshold ([details](#input-dependent-gating-pre-registered-exploratory)).
 
 ## Key findings
 
@@ -27,7 +30,10 @@ and no other per-depth or shared modulation does reliably better.
 5. **The gates learn the same structure in every seed:** neighboring iterations get similar gates, distant ones opposite gates.
 6. **The shared gate (zero extra capacity) is not reliably better either.** Pre-registered 7-seed test:
    +0.33 pts, 3/7 seeds positive, sign-flip p = 0.25.
-7. **No evidence that gradient clipping causes the gap:** on test it is 3.48 pts with clipping and 3.36 pts
+7. **Input-dependent gating is the best weight-shared variant** (exploratory, 3 seeds): +1.04 pts over
+   recurrent, +0.50 over gated_shared, +1.53 over a parameter-matched wider MLP, each on 3/3 seeds.
+   It misses the pre-registered "supported" threshold (≥ 0.50 over gated_shared) by 0.003 pts.
+8. **No evidence that gradient clipping causes the gap:** on test it is 3.48 pts with clipping and 3.36 pts
    without (seed 42). Validation was less clear (4.78 vs 3.38); one seed only.
 
 ![Test accuracy](results/figures/test_accuracy.png)
@@ -224,6 +230,102 @@ Three seeds are individually significant by McNemar while four show nothing: per
 not run-to-run variation, which is why the cross-seed test was chosen as the verdict.
 
 ![Follow-up](results/figures/followup.png)
+
+## Input-dependent gating (pre-registered, exploratory)
+
+**Hypothesis.** Static gates do not reliably recover the gap; gates computed from each token's representation might,
+because the shared MLP could then modulate its neurons differently for each token, image and iteration.
+
+**Design** (frozen in commit `d747e82` before training). `gated_dynamic`: inside the shared MLP, a 128 → 4 → 512 network
+with biases computes per-token gates g = 2·sigmoid(·) from the MLP input (the LayerNorm output fc1 sees), applied after GELU
+and before fc2. It is shared by all iterations and has no depth-specific parameters. Down-projection: the repository's
+truncated-normal init; up-projection weight and bias zero, so every gate starts at exactly 1. Every other weight starts
+bit-identical to recurrent with the same seed. Controls: `recurrent_wider` (MLP width 524, parameter-matched) and
+`standard_dynamic` (the same gate network in each layer of standard). Same recipe as every other run, seeds 42-44.
+`gated_shared` is the special case of `gated_dynamic` whose gates ignore the input, so it is the primary comparison.
+
+**Deviations from the requested design:** `recurrent_wider` cannot start from recurrent's weights (fc1 changes shape),
+though data order is paired; `standard_dynamic` was added (one gate network per layer, +18,456 parameters); the gate
+network's weight matrices get weight decay like every other matrix (biases do not; the static gates had none).
+**Process note:** the first launch was killed after 40 minutes by an automatic Ubuntu upgrade on the VM. All 9 runs
+were restarted from epoch 1 (not resumed, which would have changed their data order); the partial runs were discarded.
+
+| Variant | Params | FLOPs | Val acc (%) | Test acc (%) | Clean train acc (%) | Train - test gap |
+|---|---|---|---|---|---|---|
+| standard | 1,205,898 | 167.1M | 81.95 ± 0.60 | 81.32 ± 0.44 | 100.00 | 18.68 |
+| standard_dynamic | 1,224,354 | 169.1M | 82.38 ± 0.50 | 81.94 ± 0.20 | 100.00 | 18.06 |
+| recurrent | 214,538 | 167.1M | 78.44 ± 0.59 | 77.93 ± 0.46 | 99.86 | 21.93 |
+| recurrent_wider | 217,622 | 169.5M | 77.94 ± 0.14 | 77.44 ± 0.64 | 99.83 | 22.40 |
+| gated | 217,610 | 167.1M | 78.59 ± 0.48 | 78.15 ± 0.61 | 99.84 | 21.69 |
+| gated_shared | 215,050 | 167.1M | 79.10 ± 0.68 | 78.47 ± 0.76 | 99.86 | 21.39 |
+| **gated_dynamic** | 217,614 | 169.1M | 78.96 ± 0.61 | 78.96 ± 0.57 | 99.86 | 20.89 |
+
+![Dynamic gating](results/figures/dynamic_gating.png)
+
+### Paired comparisons (test, seeds 42-44)
+
+| Comparison | Test diff | Seeds a better | Per seed (McNemar p) | 95% CI (test images) | Sign-flip p | Val diff | Val seeds a better |
+|---|---|---|---|---|---|---|---|
+| gated_dynamic − recurrent | +1.04 | 3/3 | +1.12 (0.005), +1.41 (0.000), +0.58 (0.145) | [+0.58, +1.48] | 0.25 | +0.52 | 2/3 |
+| gated_dynamic − gated_shared | +0.50 | 3/3 | +0.25 (0.546), +0.29 (0.463), +0.95 (0.018) | [+0.06, +0.95] | 0.25 | -0.14 | 2/3 |
+| gated_dynamic − recurrent_wider | +1.53 | 3/3 | +0.55 (0.188), +2.88 (0.000), +1.15 (0.005) | [+1.06, +1.98] | 0.25 | +1.02 | 3/3 |
+| gated_dynamic − gated | +0.82 | 3/3 | +0.56 (0.165), +0.77 (0.052), +1.12 (0.004) | [+0.38, +1.27] | 0.25 | +0.37 | 3/3 |
+| gated_dynamic − depth_embed | +1.22 | 3/3 | +1.41 (0.000), +0.96 (0.014), +1.30 (0.001) | [+0.77, +1.67] | 0.25 | +0.06 | 2/3 |
+| recurrent_wider − recurrent | -0.49 | 1/3 | +0.57 (0.178), -1.47 (0.000), -0.57 (0.166) | [-0.97, -0.02] | 0.75 | -0.50 | 1/3 |
+| standard_dynamic − standard | +0.63 | 3/3 | +0.85 (0.019), +0.66 (0.065), +0.37 (0.304) | [+0.24, +1.02] | 0.25 | +0.43 | 2/3 |
+
+`gated_dynamic` recovers **31%** of the weight-sharing gap on test
+(+1.04 of 3.39 pts), the most of any weight-shared variant, with 1.4% more parameters and
+1.2% more FLOPs than recurrent. It beats every weight-shared model on all 3 seeds. With 3 seeds the sign-flip p cannot go
+below 0.25, so none of this is significant across seeds.
+
+### Pre-registered verdict
+
+| Criterion | Result |  |
+|---|---|---|
+| Beats gated_shared on 3/3 seeds | 3/3 | ✅ |
+| Mean gain over gated_shared ≥ 0.50 pts | +0.497 | ❌ |
+| Beats recurrent_wider on 3/3 seeds | 3/3 | ✅ |
+| Mean gain over recurrent_wider ≥ 0.50 pts | +1.53 | ✅ |
+| Gain over recurrent exceeds standard_dynamic's gain over standard on 3/3 seeds | +0.27, +0.75, +0.21 | ✅ |
+| Per-iteration-and-position mean gates cost ≥ 1 pt | 1.98 | ✅ |
+
+**Verdict: "not supported" under the pre-registered rule, by the narrowest possible margin.** gated_dynamic beats
+gated_shared on all 3 seeds, but by 0.497 pts on average, below the 0.50 threshold; one more correct
+test image on any seed would have met it. The rule stands as written. Two further cautions: on validation, gated_dynamic
+does *not* beat gated_shared (-0.14 pts), and differences of this size
+have flipped between validation and test before. The other criteria are met: the gain over recurrent is larger in the
+weight-shared model than in the standard one on every seed (though dynamic gating also helps standard, by
++0.63), and the trained model relies on input-specific gate variation.
+
+### What the gates do
+
+Variance of the log-gates over images, token positions and iterations, split into the part explained by the iteration,
+by the token position within an iteration, and the remainder, which can only come from the image content:
+
+| Variant | Seed | Log-gate std | Iteration | Position | Image content | Mean gate by iteration |
+|---|---|---|---|---|---|---|
+| gated_dynamic | 42 | 0.38 | 33% | 14% | 54% | 0.70, 0.88, 0.96, 0.99, 1.01, 1.01 |
+| gated_dynamic | 43 | 0.46 | 61% | 6% | 33% | 0.56, 0.91, 1.04, 1.04, 1.05, 1.06 |
+| gated_dynamic | 44 | 0.40 | 40% | 12% | 49% | 0.68, 0.81, 0.90, 0.98, 1.03, 1.04 |
+| standard_dynamic | 42 | 0.98 | 42% | 5% | 52% | 0.79, 0.89, 0.82, 0.71, 0.71, 0.80 |
+| standard_dynamic | 43 | 1.03 | 42% | 6% | 52% | 0.80, 0.90, 0.72, 0.73, 0.72, 0.86 |
+| standard_dynamic | 44 | 0.95 | 45% | 6% | 50% | 0.75, 0.90, 0.72, 0.75, 0.66, 0.87 |
+
+Without any depth-specific parameters, gated_dynamic's gates still change systematically with depth: the token
+representation changes across iterations, and the gate network reads that. Their mean rises from about 0.6-0.7 at the
+first iteration to about 1.0, the same trend the static per-depth gates learned (0.77 to 0.94).
+
+Test accuracy drop when the gates are replaced by fixed averages computed on the training images:
+
+| Variant | All gates = 1 | One mean per neuron | Mean per iteration | Mean per iteration and position |
+|---|---|---|---|---|
+| gated_dynamic | 13.0 | 9.8 | 4.9 | 2.0 |
+| standard_dynamic | 6.5 | 5.4 | 3.0 | 2.4 |
+
+Each step keeps more structure. Removing the image-specific variation alone (last column) costs about 2 points, so the
+trained model depends on input-specific gating; the larger drops show it depends on depth-specific gating even more. As
+with the earlier ablations, this shows reliance, not that the variation is why the model is more accurate.
 
 ## Caveats
 

@@ -1,0 +1,16 @@
+{
+  "run_name": "cifar10_standard_dynamic_seed42",
+  "variant": "standard_dynamic",
+  "seed": 42,
+  "params": 1224354,
+  "epochs": 300,
+  "final_val_acc": 0.8176,
+  "final_val_nll": 0.724769467163086,
+  "best_val_acc": 0.8194,
+  "best_val_epoch": 292,
+  "mean_clip_frac": 0.5227272727272727,
+  "mean_clip_scale": 0.8402257498105367,
+  "train_time_min": 186.00763274828594,
+  "device": "NVIDIA L4",
+  "torch": "2.15.0+cu132"
+}

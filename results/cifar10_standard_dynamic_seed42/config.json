@@ -1,0 +1,48 @@
+{
+  "experiment": {
+    "dataset": "cifar10",
+    "num_classes": 10,
+    "image_size": 32,
+    "in_channels": 3,
+    "mean": [
+      0.4914,
+      0.4822,
+      0.4465
+    ],
+    "std": [
+      0.247,
+      0.2435,
+      0.2616
+    ],
+    "crop_padding": 4,
+    "val_size": 5000,
+    "split_seed": 0,
+    "patch_size": 4,
+    "embed_dim": 128,
+    "num_heads": 4,
+    "mlp_dim": 512,
+    "depth": 6,
+    "variant": "standard_dynamic",
+    "epochs": 300,
+    "batch_size": 256,
+    "lr": 0.001,
+    "weight_decay": 0.05,
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "warmup_epochs": 5,
+    "label_smoothing": 0.1,
+    "grad_clip": 1.0,
+    "seed": 42
+  },
+  "runtime": {
+    "data_dir": "data",
+    "checkpoint_dir": "checkpoints",
+    "results_dir": "results",
+    "num_workers": 2,
+    "pin_memory": true,
+    "persistent_workers": true,
+    "prefetch_factor": 2
+  }
+}
