@@ -1,6 +1,6 @@
 # DepthGate
 
-The [DepthGate paper](DepthGate.pdf) tests whether a small gate can recover accuracy lost when a Vision Transformer reuses one block six times. All models classify CIFAR-10 images. The dynamic model computes a separate scale for each hidden feature of each token using a shared 128 → 4 → 512 branch.
+The [DepthGate paper](DepthGate.pdf) tests whether a small gate can recover accuracy lost when a Vision Transformer reuses one block six times. All models classify CIFAR-10 images. The dynamic model computes a separate scale for each hidden feature of each token using a shared 128 → 4 → 512 branch. The [presentation slides](DepthGate_slides.pdf) summarize the project.
 
 Across seven paired seeds, plain recurrence scores 77.89%, one shared static gate scores 78.22%, and dynamic recurrence scores 78.76%. Only seeds 42 through 44 have an independent baseline. On those seeds, dynamic recurrence recovers 31% of the 3.39 percentage point gap. The pooled seven seed analysis includes the first three runs. See [RESULTS.md](RESULTS.md) for the experiment history.
 
