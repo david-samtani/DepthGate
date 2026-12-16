@@ -1,7 +1,8 @@
 # DepthGate: results
 
-Working summary of every experiment so far, generated from the files in `results/` (repo state `165996f`).
-This is not the final report; `report.ipynb` will be.
+Working summary of every experiment so far, generated from the files in `results/` (repo state `1ad8f29`).
+This is the detailed record of every experiment and comparison; the paper summarizes it.
+Regenerate it with `uv run python make_results_report.py`.
 
 **Question.** Can lightweight, depth-specific neuron gating recover the accuracy a recurrent (weight-shared)
 ViT loses relative to a standard ViT, without adding many parameters?
