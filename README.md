@@ -46,6 +46,21 @@ for baseline in ('gated_shared','recurrent'):
 PY
 ```
 
+## Download the trained checkpoints
+
+The final checkpoints of all 41 runs are attached to the [weights-v1 release](https://github.com/david-samtani/DepthGate/releases/tag/weights-v1) (59 MB). They are the exact files behind the reported results. Run this from the repository root. It places each model at `checkpoints/<run name>/final.pt`, where evaluation looks for it, and checks every file against its recorded SHA-256 hash.
+
+```bash
+curl -L https://github.com/david-samtani/DepthGate/releases/download/weights-v1/depthgate_checkpoints.tar.gz | tar -xz
+shasum -a 256 -c checkpoints/SHA256SUMS
+```
+
+On Linux, `sha256sum -c checkpoints/SHA256SUMS` performs the same check. To recompute the test accuracy of one reported model, here the seed 42 dynamic recurrent model at 78.51%, run:
+
+```bash
+uv run python evaluate.py --split test --out results/release_smoke cifar10_gated_dynamic_seed42
+```
+
 ## Train and evaluate a small example
 
 Allow roughly 2 minutes on a laptop as a planning estimate, excluding installation and the initial [CIFAR-10 download](https://www.cs.toronto.edu/~kriz/cifar.html) (163 MB for the Python archive). The full example has no recorded laptop benchmark. For context, validation alone took 43 to 49 seconds on MPS for the seven dynamic recurrent checkpoints. CPU timings may differ.
@@ -83,7 +98,7 @@ uv run python evaluate.py --split test --force
 uv run python make_results_report.py
 ```
 
-Evaluation reads local final checkpoints from `checkpoints/`. The report generator also needs the three static depth gate checkpoints for the heatmap. The repository includes predictions but no full model checkpoints. The original study used the final epoch for comparisons. Seeds and a fixed split support pairing, but device differences can change numerical results.
+Evaluation reads local final checkpoints from `checkpoints/`. The report generator also needs the three static depth gate checkpoints for the heatmap. To evaluate the reported models without retraining, [download the released checkpoints](#download-the-trained-checkpoints) instead. The original study used the final epoch for comparisons. Seeds and a fixed split support pairing, but device differences can change numerical results.
 
 ## Paper terminology
 
@@ -103,7 +118,7 @@ The two runs without clipping use the standard and recurrent variants with the s
 
 ## Reproduce the paper from saved results
 
-The experiments were frozen at [2c21dca](https://github.com/david-samtani/DepthGate/tree/2c21dca9356004e50f649fb5e6c0ec1f9bee4834). Use the current checkout for the reproduction commands below. The repository includes predictions and metrics. Full trained model checkpoints are absent. Repeating inference requires local training. Reading the tables and plotting the paper figures requires only the saved results.
+The experiments were frozen at [2c21dca](https://github.com/david-samtani/DepthGate/tree/2c21dca9356004e50f649fb5e6c0ec1f9bee4834). Use the current checkout for the reproduction commands below. The repository includes predictions and metrics. Repeating inference requires the [released checkpoints](#download-the-trained-checkpoints) or local training. Reading the tables and plotting the paper figures requires only the saved results.
 
 * Table 1 uses seeds 42 through 44 from the validation and test runs.csv files. Exclude the two runs without clipping. Group by model and use the sample standard deviation.
 * Tables 2 and 4 use [test ablations](results/eval/test/ablation.csv) for the same three seeds. Average acc_drop by group and kind, then multiply by 100 for percentage points. The full recurrent analysis in Figure 5 uses all seven seeds.
