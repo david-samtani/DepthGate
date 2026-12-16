@@ -13,7 +13,7 @@ uv sync
 uv run python check_env.py
 ```
 
-Training used NVIDIA L4 GPUs with bfloat16 autocasting. The training script can also select MPS or CPU. A full run is substantially more demanding than the quick check below. CIFAR-10 downloads on first use.
+Training used NVIDIA L4 GPUs with bfloat16 autocasting. The training script can also select MPS or CPU. Budget about 2 hours per 300 epoch run on an L4. The median was 112 minutes across 41 runs, including validation. The logs total 93.4 run hours. Several jobs shared the same GPU, so the sum overcounts elapsed GPU time.
 
 ## Verify saved results without training
 
@@ -48,11 +48,13 @@ PY
 
 ## Train and evaluate a small example
 
+Allow roughly 2 minutes on a laptop as a planning estimate, excluding installation and the initial [CIFAR-10 download](https://www.cs.toronto.edu/~kriz/cifar.html) (163 MB for the Python archive). The full example has no recorded laptop benchmark. For context, validation alone took 43 to 49 seconds on MPS for the seven dynamic recurrent checkpoints. CPU timings may differ.
+
 The following example runs 20 batches per epoch for two epochs, saves a model and evaluates it on the validation split. The smoke tag isolates the run from the reported models. The evaluation includes gate ablations and may take longer than the short training run.
 
 ```bash
 uv run python train.py --variant gated_dynamic --seed 42 --epochs 2 --warmup-epochs 1 --max-steps-per-epoch 20 --tag smoke
-uv run python evaluate.py --split val --out results/smoke_eval cifar10_gated_dynamic_seed42_smoke
+uv run python evaluate.py --split val --out results/eval_smoke cifar10_gated_dynamic_seed42_smoke
 ```
 
 For a smaller evaluation batch, add `--batch-size 128`. To continue interrupted training, use the same training arguments with `--resume`.
@@ -81,7 +83,7 @@ uv run python evaluate.py --split test --force
 uv run python make_results_report.py
 ```
 
-Evaluation reads local final checkpoints from `checkpoints/`. The report generator also needs the three static depth gate checkpoints for the heatmap. Full checkpoints are separate from the committed predictions. The original study used the final epoch for comparisons. Seeds and a fixed split support pairing, but device differences can change numerical results.
+Evaluation reads local final checkpoints from `checkpoints/`. The report generator also needs the three static depth gate checkpoints for the heatmap. The repository includes predictions but no full model checkpoints. The original study used the final epoch for comparisons. Seeds and a fixed split support pairing, but device differences can change numerical results.
 
 ## Paper terminology
 
@@ -101,7 +103,7 @@ The two runs without clipping use the standard and recurrent variants with the s
 
 ## Reproduce the paper from saved results
 
-The experiment revision is [2c21dca](https://github.com/david-samtani/DepthGate/tree/2c21dca). The repository includes predictions and metrics. Full trained model checkpoints are absent. Repeating inference requires local training. Reading the tables and plotting the paper figures requires only the saved results.
+The experiments were frozen at [2c21dca](https://github.com/david-samtani/DepthGate/tree/2c21dca9356004e50f649fb5e6c0ec1f9bee4834). Use the current checkout for the reproduction commands below. The repository includes predictions and metrics. Full trained model checkpoints are absent. Repeating inference requires local training. Reading the tables and plotting the paper figures requires only the saved results.
 
 * Table 1 uses seeds 42 through 44 from the validation and test runs.csv files. Exclude the two runs without clipping. Group by model and use the sample standard deviation.
 * Tables 2 and 4 use [test ablations](results/eval/test/ablation.csv) for the same three seeds. Average acc_drop by group and kind, then multiply by 100 for percentage points. The full recurrent analysis in Figure 5 uses all seven seeds.
@@ -125,7 +127,7 @@ for split in ('val','test'):
 PY
 ~~~
 
-Run the paper plotting script from the repository root with the project environment. The same script is included in the Overleaf source archive. Figure 1 is drawn directly in LaTeX. The four PDF plots correspond to the training curves, static gate similarity, paired gains and dynamic ablations. The separate make_results_report.py script regenerates RESULTS.md and its original figures.
+Run the paper plotting script from the repository root with the project environment. It writes the four plots to the ignored `figures/` directory. Figure 1 is drawn directly in LaTeX. The plots correspond to the training curves, static gate similarity, paired gains and dynamic ablations. The separate make_results_report.py script regenerates RESULTS.md and its original figures.
 
 ~~~bash
 uv run python plot_figures.py

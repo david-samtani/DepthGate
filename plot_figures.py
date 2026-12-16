@@ -6,8 +6,11 @@ a=pd.read_csv(d/'runs.csv')
 w=(100*a.pivot(index='seed',columns='group',values='acc')).round(3)
 blue,orange,grey='#11648a','#b54b18','#52606d'
 plt.rcParams.update({'font.size':8,'axes.spines.top':False,'axes.spines.right':False,'axes.spines.left':False,'axes.edgecolor':'#c2cad0','axes.axisbelow':True,'xtick.major.size':0,'ytick.major.size':0,'pdf.fonttype':42})
+FIGURES = Path('figures')
+FIGURES.mkdir(exist_ok=True)
+
 def save(name):
- plt.savefig(name+'.pdf',bbox_inches='tight',pad_inches=.035)
+ plt.savefig(FIGURES / f'{name}.pdf',bbox_inches='tight',pad_inches=.035)
 fig,axs=plt.subplots(1,2,figsize=(6.65,1.97),layout='constrained')
 for ax,col,title in zip(axs,['train_acc','clip_frac'],['Training accuracy (%)','Steps clipped (%)']):
  for g,c,l in [('standard',grey,'Independent'),('recurrent',orange,'Recurrent'),('gated_dynamic',blue,'Dynamic')]:

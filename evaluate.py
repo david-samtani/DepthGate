@@ -1,7 +1,7 @@
 """Post-training evaluation from saved checkpoints.
 
 Computes everything that needs a trained model and saves it under results/eval/<split>/
-for report.ipynb to plot:
+for analysis with plot_figures.py and make_results_report.py:
 
 - accuracy and NLL, with per-image predictions for paired tests
 - accuracy on the unaugmented training images, for the generalization gap
