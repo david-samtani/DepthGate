@@ -1,6 +1,6 @@
 # DepthGate
 
-This project tests whether a small gate can recover accuracy lost when a Vision Transformer reuses one block six times. All models classify CIFAR-10 images. The dynamic model computes a separate scale for each hidden feature of each token using a shared 128 → 4 → 512 branch.
+The [DepthGate paper](DepthGate.pdf) tests whether a small gate can recover accuracy lost when a Vision Transformer reuses one block six times. All models classify CIFAR-10 images. The dynamic model computes a separate scale for each hidden feature of each token using a shared 128 → 4 → 512 branch.
 
 Across seven paired seeds, plain recurrence scores 77.89%, one shared static gate scores 78.22%, and dynamic recurrence scores 78.76%. Only seeds 42 through 44 have an independent baseline. On those seeds, dynamic recurrence recovers 31% of the 3.39 percentage point gap. The pooled seven seed analysis includes the first three runs. See [RESULTS.md](RESULTS.md) for the experiment history.
 
@@ -143,4 +143,4 @@ uv run python plot_figures.py
 
 ## Attribution
 
-David Samtani, COMS W4995, Columbia University. This project uses [CIFAR-10](https://www.cs.toronto.edu/~kriz/cifar.html) through [TorchVision](https://pytorch.org/vision/stable/) and builds on [ViT](https://arxiv.org/abs/2010.11929), [Universal Transformers](https://arxiv.org/abs/1807.03819), [activation rescaling](https://arxiv.org/abs/2205.05638) and [gated feedforward networks](https://arxiv.org/abs/2002.05202).
+David Samtani, COMS W4995, Columbia University. This project uses [CIFAR-10](https://www.cs.toronto.edu/~kriz/cifar.html) through [TorchVision](https://pytorch.org/vision/stable/) and builds on [ViT](https://arxiv.org/abs/2010.11929), [Universal Transformers](https://arxiv.org/abs/1807.03819), [activation rescaling](https://arxiv.org/abs/2205.05638) and [gated feedforward networks](https://arxiv.org/abs/2002.05202). See the [paper](DepthGate.pdf) for the full references.
