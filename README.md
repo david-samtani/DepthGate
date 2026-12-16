@@ -61,6 +61,16 @@ On Linux, `sha256sum -c checkpoints/SHA256SUMS` performs the same check. To reco
 uv run python evaluate.py --split test --out results/release_smoke cifar10_gated_dynamic_seed42
 ```
 
+## Run the demo
+
+After downloading the checkpoints, run the seed 42 recurrent and dynamic recurrent models on all 10,000 CIFAR-10 test images. The script prints both accuracies (77.39% and 78.51%) and checks every prediction against the saved evaluation. It then shows eight test images drawn with a fixed seed, plots the average dynamic gate at each of the six iterations and prints the seven seed comparison from the saved predictions.
+
+```bash
+uv run python demo.py
+```
+
+Add `--save demo.png` to write the figure to a file instead of opening a window, or `--image-seed 1` to draw different test images.
+
 ## Train and evaluate a small example
 
 Allow roughly 2 minutes on a laptop as a planning estimate, excluding installation and the initial [CIFAR-10 download](https://www.cs.toronto.edu/~kriz/cifar.html) (163 MB for the Python archive). The full example has no recorded laptop benchmark. For context, validation alone took 43 to 49 seconds on MPS for the seven dynamic recurrent checkpoints. CPU timings may differ.
@@ -154,6 +164,7 @@ uv run python plot_figures.py
 * [config.py](config.py) and [data.py](data.py) define training settings and the fixed split.
 * [train.py](train.py) logs loss, accuracy and gradient clipping each epoch.
 * [evaluate.py](evaluate.py) computes paired statistics, corruption accuracy and gate interventions.
+* [demo.py](demo.py) runs two released checkpoints on the test set and plots the dynamic gate.
 * [Test runs](results/eval/test/runs.csv) and [validation runs](results/eval/val/runs.csv) contain the aggregate metrics per checkpoint.
 
 ## Attribution
